@@ -89,9 +89,16 @@ void mqtt::loop() {
   if (millis() - lastPublish >= PUBLISH_INTERVAL_MS) {
     lastPublish = millis();
 
-    String payload = "Temperatura:" + String(temperatura_smooth, 1) + ";Humidade:" + String(humidade_smooth, 1);
-    if (client.publish(MQTT_TOPIC_PUB, payload.c_str())) {
-      Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB, payload.c_str());
+    String payload_temp = String(temperatura_smooth, 1);
+    if (client.publish(MQTT_TOPIC_PUB_TEMP, payload_temp.c_str())) {
+      Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB_TEMP, payload_temp.c_str());
+    } else {
+      Serial.println("[MQTT] Non se puido publicar");
+    }
+
+    String payload_hum = String(humidade, 1);
+    if (client.publish(MQTT_TOPIC_PUB_HUM, payload_hum.c_str())) {
+      Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB_HUM, payload_hum.c_str());
     } else {
       Serial.println("[MQTT] Non se puido publicar");
     }

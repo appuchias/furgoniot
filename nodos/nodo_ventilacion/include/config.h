@@ -3,16 +3,20 @@
 
 #include "common.h"
 
+#define NODO_ID "ventilacion"
+
 // Topic de envío de datos
-#define MQTT_SUBTOPIC_PUB "ventilacion/testout"
+#define MQTT_SUBTOPIC_PUB_TEMP "/temp"
+#define MQTT_SUBTOPIC_PUB_HUM "/hum"
 
 // Topic de subscrición para controlar o LED integrado
-#define MQTT_SUBTOPIC_LED "ventilacion/testled"
+#define MQTT_SUBTOPIC_LED "/set/testled"
 
 
 // Topics MQTT completos (concatenación de topic y subtopic)
-#define MQTT_TOPIC_LED MQTT_PREFIX MQTT_SUBTOPIC_LED
-#define MQTT_TOPIC_PUB MQTT_PREFIX MQTT_SUBTOPIC_PUB
+#define MQTT_TOPIC_LED MQTT_PREFIX NODO_ID MQTT_SUBTOPIC_LED
+#define MQTT_TOPIC_PUB_TEMP MQTT_PREFIX NODO_ID MQTT_SUBTOPIC_PUB_TEMP
+#define MQTT_TOPIC_PUB_HUM MQTT_PREFIX NODO_ID MQTT_SUBTOPIC_PUB_HUM
 
 // Cadenda de publicación: 1 minuto
 // #define PUBLISH_INTERVAL_MS 60000UL
