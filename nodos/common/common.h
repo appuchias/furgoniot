@@ -2,7 +2,7 @@
 #define COMMON_H
 
 // Broker MQTT público de prueba
-#define MQTT_HOST "test.mosquitto.org"
+#define MQTT_HOST "192.168.1.139"
 #define MQTT_PORT 1883
 #define MQTT_PREFIX "furgoniot/"
 

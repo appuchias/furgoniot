@@ -36,6 +36,8 @@ void connectWiFi() {
 }
 
 void setup() {
+  digitalWrite(RELE_PIN, RELE_OFF_LEVEL);
+  pinMode(RELE_PIN, OUTPUT);
   Serial.begin(115200);
 
   unsigned long t0 = millis();
@@ -55,6 +57,8 @@ void loop() {
     connectWiFi();
     return;
   }
+
+  mqtt::loop();
 
   // Ler o sensor cada 2 segundos (mínimo que pide o DHT11)
   if (millis() - lastReading >= 2000) {
@@ -77,5 +81,5 @@ void loop() {
     humidade_smooth = humidade_smooth + (humidade - humidade_smooth) * alpha;
   }
 
-  mqtt::loop();
+  //mqtt::loop();
 }   
