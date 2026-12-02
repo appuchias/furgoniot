@@ -29,11 +29,32 @@ void setLed(bool encendido) {
   digitalWrite(LED_PIN, encendido ? HIGH : LOW);
 }
 
+void setVentilador(bool encendido) {
+  digitalWrite(
+    RELE_PIN,
+    encendido ? RELE_ON_LEVEL : RELE_OFF_LEVEL
+  );
+}
+
 // Chamado cada vez que chega un mensaxe a algún topic subscrito
 void onMessage(char* topic, byte* payload, unsigned int length) {
   String comando = payloadToString(payload, length);
 
   Serial.printf("[MQTT] Recibido en '%s': %s\n", topic, comando.c_str());
+
+    // Control do rele do ventilador
+  if (strcmp(topic, MQTT_TOPIC_VENTILADOR) == 0) {
+    if (comando == "on") {
+      setVentilador(true);
+      Serial.println("[MQTT] Ventilador ON");
+    } else if (comando == "off") {
+      setVentilador(false);
+      Serial.println("[MQTT] Ventilador OFF");
+    } else {
+      Serial.println("[MQTT] Comando non recoñecido: usa 'on' ou 'off'");
+    }
+    return;
+  }
 
   if (strcmp(topic, MQTT_TOPIC_LED) == 0) {
     if (comando == "on") {
@@ -62,6 +83,8 @@ void reconnect() {
 
       client.subscribe(MQTT_TOPIC_LED);
       Serial.printf("[MQTT] Subscrito a '%s'\n", MQTT_TOPIC_LED);
+      client.subscribe(MQTT_TOPIC_VENTILADOR);
+      Serial.printf("[MQTT] Subscrito a '%s'\n", MQTT_TOPIC_VENTILADOR);
     } else {
       Serial.printf("fallou (code %d). Reintentando en 5 s...\n", client.state());
       delay(5000);
