@@ -74,37 +74,80 @@ String clientId() {
   return "furgoniot-" + WiFi.macAddress();
 }
 
-void reconnect() {
-  while (!client.connected()) {
-    Serial.print("[MQTT] Conectando con " MQTT_HOST "... ");
+struct Broker {
+  const char* nome;
+  const char* host;
+  uint16_t port;
+};
+
+// Orde de preferencia: primeiro edge, despois cloudlet (fallback)
+const Broker BROKERS[] = {
+  {"edge", MQTT_EDGE_HOST, MQTT_EDGE_PORT},
+  {"cloudlet", MQTT_CLOUDLET_HOST, MQTT_CLOUDLET_PORT},
+};
+const size_t NUM_BROKERS = sizeof(BROKERS) / sizeof(BROKERS[0]);
+
+// Broker ao que estamos conectados (ou o último intentado)
+const Broker* brokerActual = nullptr;
+
+bool tryConnect(const Broker& broker) {
+  client.setServer(broker.host, broker.port);
+
+  for (int intento = 1; intento <= MQTT_RETRIES_PER_BROKER; intento++) {
+    Serial.printf("[MQTT] Conectando con %s (%s:%u), intento %d/%d... ",
+                  broker.nome, broker.host, broker.port, intento, MQTT_RETRIES_PER_BROKER);
 
     if (client.connect(clientId().c_str())) {
       Serial.println("OK");
+      return true;
+    }
 
+    Serial.printf("fallou (code %d)\n", client.state());
+    if (intento < MQTT_RETRIES_PER_BROKER) delay(MQTT_RETRY_DELAY_MS);
+  }
+  return false;
+}
+
+// Percorre os brokers en orde de preferencia. Se ningún responde, volve
+// para que o loop principal poida comprobar o WiFi e reintentar despois.
+void reconnect() {
+  for (size_t i = 0; i < NUM_BROKERS; i++) {
+    brokerActual = &BROKERS[i];
+    if (tryConnect(*brokerActual)) {
       client.subscribe(MQTT_TOPIC_LED);
-      Serial.printf("[MQTT] Subscrito a '%s'\n", MQTT_TOPIC_LED);
+      Serial.printf("[MQTT] Subscrito a '%s' en %s\n", MQTT_TOPIC_LED, brokerActual->nome);
       client.subscribe(MQTT_TOPIC_VENTILADOR);
-      Serial.printf("[MQTT] Subscrito a '%s'\n", MQTT_TOPIC_VENTILADOR);
-    } else {
-      Serial.printf("fallou (code %d). Reintentando en 5 s...\n", client.state());
-      delay(5000);
+      Serial.printf("[MQTT] Subscrito a '%s' en %s\n", MQTT_TOPIC_VENTILADOR, brokerActual->nome);
+      return;
+    }
+    if (i + 1 < NUM_BROKERS) {
+      Serial.printf("[MQTT] Broker %s non dispoñible, probando con %s\n",
+                    brokerActual->nome, BROKERS[i + 1].nome);
     }
   }
+
+  brokerActual = nullptr;
+  Serial.printf("[MQTT] Ningún broker dispoñible. Reintentando en %lu ms...\n",
+                MQTT_RETRY_DELAY_MS);
+  delay(MQTT_RETRY_DELAY_MS);
 }
 
 } // namespace
 
 void mqtt::begin() {
-
-  client.setServer(MQTT_HOST, MQTT_PORT);
   client.setCallback(onMessage);
   lastPublish = millis();
 
-  Serial.printf("[MQTT] Configurado: %s:%d\n", MQTT_HOST, MQTT_PORT);
+  Serial.printf("[MQTT] Broker edge: %s:%d\n", MQTT_EDGE_HOST, MQTT_EDGE_PORT);
+  Serial.printf("[MQTT] Broker cloudlet (fallback): %s:%d\n",
+                MQTT_CLOUDLET_HOST, MQTT_CLOUDLET_PORT);
 }
 
 void mqtt::loop() {
-  if (!client.connected()) reconnect();
+  if (!client.connected()) {
+    reconnect();
+    if (!client.connected()) return;
+  }
 
   // Mantén viva a conexión e procesa mensaxes entrantes
   client.loop();
