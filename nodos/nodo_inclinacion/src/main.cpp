@@ -13,7 +13,7 @@
  *   Cuando el eje está nivelado, el número aparece en vídeo inverso.
  *
  *  Calibración: mantén pulsado el botón (CAL_BUTTON_PIN a GND) 2 s con el
- *  coche en una superficie nivelada. El offset se guarda en EEPROM.
+ *  coche en una superficie nivelada. El offset se guarda en NVS.
  *
  *  Simulación (SIMULATE = 1, o el entorno *_sim de platformio.ini):
  *  no se usa el sensor. Los ángulos se mueven solos y además se pueden fijar
@@ -27,7 +27,7 @@
 #include <Arduino.h>
 #include <Wire.h>
 #include <U8g2lib.h>
-#include <EEPROM.h>
+#include <Preferences.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -143,33 +143,29 @@ static bool mmaReadG(float g[3]) {
   return true;
 }
 
-// ---------------------- Calibración (EEPROM) ----------------------
+// ---------------------- Calibración (NVS) ----------------------
 struct Calib {
-  uint16_t magic;
   float rollOff;
   float pitchOff;
 };
-static const uint16_t CAL_MAGIC = 0xCA1B;
-static Calib cal = {CAL_MAGIC, 0.0f, 0.0f};
+static Calib cal = {0.0f, 0.0f};
+static Preferences prefs;
 
 static void loadCalib() {
-#if defined(ESP32) || defined(ESP8266)
-  EEPROM.begin(sizeof(Calib));
-#endif
-  Calib c;
-  EEPROM.get(0, c);
-  if (c.magic == CAL_MAGIC && !isnan(c.rollOff) && !isnan(c.pitchOff) &&
-      fabs(c.rollOff) < 45 && fabs(c.pitchOff) < 45) {
-    cal = c;
+  prefs.begin("calib", true);  // solo lectura
+  float r = prefs.getFloat("roll", 0.0f);
+  float p = prefs.getFloat("pitch", 0.0f);
+  prefs.end();
+  if (!isnan(r) && !isnan(p) && fabs(r) < 45 && fabs(p) < 45) {
+    cal = {r, p};
   }
 }
 
 static void saveCalib() {
-  cal.magic = CAL_MAGIC;
-  EEPROM.put(0, cal);
-#if defined(ESP32) || defined(ESP8266)
-  EEPROM.commit();
-#endif
+  prefs.begin("calib", false);
+  prefs.putFloat("roll", cal.rollOff);
+  prefs.putFloat("pitch", cal.pitchOff);
+  prefs.end();
 }
 
 // ---------------------- Dibujo ----------------------
