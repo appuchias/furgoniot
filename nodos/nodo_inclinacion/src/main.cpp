@@ -34,30 +34,27 @@
 
 // ======================= CONFIGURACIÓN =======================
 
-// 1 = simular los datos sin sensor; 0 = leer el MMA8452Q
+// Usar el sensor por defecto
 #ifndef SIMULATE
 #define SIMULATE 0
 #endif
 
-// Pines I2C (los mismos para la OLED y el MMA8452Q)
-// (se pueden cambiar por placa desde platformio.ini con build_flags)
+// Pines I2C (OLED y MMA8452Q)
 #ifndef I2C_SCL_PIN
-#define I2C_SCL_PIN 12
+// #define I2C_SCL_PIN 12
+#define I2C_SCL_PIN 2
 #endif
 #ifndef I2C_SDA_PIN
-#define I2C_SDA_PIN 14
+// #define I2C_SDA_PIN 14
+#define I2C_SDA_PIN 1
 #endif
 
-// Dirección I2C del MMA8452Q: 0x1D si SA0 = HIGH (SparkFun por defecto), 0x1C si SA0 = LOW
+// Dirección I2C del MMA8452Q: 0x1D o 0x1C
 #define MMA_ADDR 0x1D
 
 // Botón de calibración (a GND, usa pull-up interno). Pon -1 para desactivar.
 // En ESP32 / ESP8266 se usa GPIO0, que es el botón BOOT/FLASH de la placa.
-#if defined(ESP32) || defined(ESP8266)
 #define CAL_BUTTON_PIN 0
-#else
-#define CAL_BUTTON_PIN 2
-#endif
 #define CAL_HOLD_MS 2000
 
 // Orientación de montaje del sensor.
@@ -85,6 +82,11 @@
 
 // Margen para considerar el eje nivelado (grados)
 #define LEVEL_TOLERANCE 0.5f
+
+// Fuente del número de grados (debe incluir el símbolo °, fuentes *_tf).
+// Otras opciones probadas: u8g2_font_7x13B_tf (9 px), u8g2_font_6x12_tf (7 px),
+// u8g2_font_5x7_tf (6 px). Los coches se colocan solos debajo del texto.
+#define TEXT_FONT u8g2_font_helvB10_tf
 
 // Filtro paso bajo (0..1): más bajo = más estable pero más lento
 #define FILTER_ALPHA 0.08f
@@ -264,16 +266,21 @@ static void drawAngleText(float angle, int cx) {
   bool level = fabs(angle) < LEVEL_TOLERANCE;
 
   u8g2.setDrawColor(level ? 1 : 0);
-  u8g2.drawBox(x - 2, 0, w + 4, 8);
+  int h = u8g2.getAscent() + 1;  // alto de las cifras + 1 px de margen
+
+  u8g2.drawBox(x - 2, 0, w + 4, h);
   u8g2.setDrawColor(level ? 0 : 1);
-  u8g2.drawUTF8(x, 7, buf);
+  u8g2.drawUTF8(x, h, buf);
   u8g2.setDrawColor(1);
 }
 
 static float clampf(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 static void drawView(float angle, float drawSign, int cx, bool front) {
-  const int cy = 19;
+  // Centro de los coches: justo debajo del texto (el coche ocupa 11 px por
+  // encima del centro y 8 por debajo), sin salirse de la pantalla
+  int cy = u8g2.getAscent() + 1 + 11;
+  if (cy > 31 - 8) cy = 31 - 8;
   float a = clampf(angle * DISPLAY_GAIN, -MAX_DRAW_ANGLE, MAX_DRAW_ANGLE) * drawSign;
   float rad = a * (float)M_PI / 180.0f;
   float c = cosf(rad), s = sinf(rad);
@@ -383,10 +390,10 @@ void setup() {
 
   u8g2.setBusClock(400000);
   u8g2.begin();  // inicializa también Wire en los pines indicados
-  u8g2.setFont(u8g2_font_5x7_tf);
+  u8g2.setFont(TEXT_FONT);
 
 #if SIMULATE
-  showMessage("MODO SIMULACION", "sin sensor");
+  showMessage("SIMULACION", "sin sensor");
   Serial.println(F("Modo simulacion. Ordenes: \"-2.5 1.3\", \"r -2.5\", \"p 1.3\", \"auto\""));
   delay(1000);
 #else
