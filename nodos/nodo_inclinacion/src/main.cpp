@@ -15,6 +15,13 @@
  *  Calibración: mantén pulsado el botón (CAL_BUTTON_PIN a GND) 2 s con el
  *  coche en una superficie nivelada. El offset se guarda en NVS.
  *
+ *  Páginas: una pulsación corta del botón cambia de página:
+ *   0. Inclinación (la de arriba)
+ *   1. Temperatura interior y exterior, recibidas por MQTT
+ *
+ *  MQTT (ver config.h): publica en furgoniot/inclinacion/tiltx (= pitch, eje X
+ *  hacia el morro) y furgoniot/inclinacion/tilty (= roll), y se subscribe a los topics de otros nodos para mostrarlos en pantalla.
+ *
  *  Simulación (SIMULATE = 1, o el entorno *_sim de platformio.ini):
  *  no se usa el sensor. Los ángulos se mueven solos y además se pueden fijar
  *  por el monitor serie (115200, fin de línea LF o CRLF):
@@ -22,15 +29,21 @@
  *     r -2.5     -> sólo lateral (roll)
  *     p 1.3      -> sólo longitudinal (pitch)
  *     auto       -> vuelve a la animación automática
+ *     n          -> página siguiente
  */
 
 #include <Arduino.h>
+#include <WiFi.h>
 #include <Wire.h>
 #include <U8g2lib.h>
 #include <Preferences.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "config.h"
+#include "mqtt.h"
+#include "secrets.h"
 
 // ======================= CONFIGURACIÓN =======================
 
@@ -56,6 +69,8 @@
 // En ESP32 / ESP8266 se usa GPIO0, que es el botón BOOT/FLASH de la placa.
 #define CAL_BUTTON_PIN 0
 #define CAL_HOLD_MS 2000
+// Pulsación mínima para cambiar de página (antirrebote)
+#define PAGE_PRESS_MIN_MS 50
 
 // Orientación de montaje del sensor.
 // Indica qué eje del chip (0 = X, 1 = Y, 2 = Z) apunta hacia delante,
@@ -87,6 +102,10 @@
 // Otras opciones probadas: u8g2_font_7x13B_tf (9 px), u8g2_font_6x12_tf (7 px),
 // u8g2_font_5x7_tf (6 px). Los coches se colocan solos debajo del texto.
 #define TEXT_FONT u8g2_font_helvB10_tf
+
+// Fuentes de la página de temperaturas: etiqueta y valor (con °)
+#define LABEL_FONT u8g2_font_5x7_tf
+#define VALUE_FONT u8g2_font_helvB12_tf
 
 // Filtro paso bajo (0..1): más bajo = más estable pero más lento
 #define FILTER_ALPHA 0.08f
@@ -303,12 +322,82 @@ static void showMessage(const char *l1, const char *l2) {
   u8g2.sendBuffer();
 }
 
+static void drawInclinationPage(float roll, float pitch) {
+  drawView(roll, ROLL_DRAW_SIGN, 32, true);     // izquierda: de frente
+  drawView(pitch, PITCH_DRAW_SIGN, 96, false);  // derecha: de lado
+}
+
+// Etiqueta pequeña arriba y valor grande debajo, centrados en cx
+static void drawTempValue(const char *label, const mqtt::Dato &d, int cx) {
+  char buf[16];
+  if (d.valido()) {
+    int t = iround(d.valor * 10.0f);
+    const char *sign = t < 0 ? "-" : "";
+    if (t < 0) t = -t;
+    snprintf(buf, sizeof(buf), "%s%d.%d\xC2\xB0" "C", sign, t / 10, t % 10);
+  } else {
+    snprintf(buf, sizeof(buf), "--.-\xC2\xB0" "C");
+  }
+
+  u8g2.setFont(LABEL_FONT);
+  u8g2.drawUTF8(cx - u8g2.getUTF8Width(label) / 2, u8g2.getAscent() + 1, label);
+  u8g2.setFont(VALUE_FONT);
+  u8g2.drawUTF8(cx - u8g2.getUTF8Width(buf) / 2, 31 - 2, buf);
+  u8g2.setFont(TEXT_FONT);
+}
+
+static void drawTempPage() {
+  drawTempValue("INTERIOR", mqtt::tempInterior, 32);
+  drawTempValue("EXTERIOR", mqtt::tempExterior, 96);
+  u8g2.drawVLine(64, 2, 28);
+  // Sin conexión MQTT: marca en la esquina superior derecha
+  if (!mqtt::connected()) {
+    u8g2.drawLine(124, 0, 127, 3);
+    u8g2.drawLine(124, 3, 127, 0);
+  }
+}
+
+enum Page : uint8_t { PAGE_INCLINATION, PAGE_TEMP, PAGE_COUNT };
+static uint8_t page = PAGE_INCLINATION;
+
+static void nextPage() { page = (page + 1) % PAGE_COUNT; }
+
 static void drawScreen(float roll, float pitch) {
   // Buffer completo (_F_): se dibuja en RAM y se envía de una vez
   u8g2.clearBuffer();
-  drawView(roll, ROLL_DRAW_SIGN, 32, true);     // izquierda: de frente
-  drawView(pitch, PITCH_DRAW_SIGN, 96, false);  // derecha: de lado
+  switch (page) {
+    case PAGE_TEMP: drawTempPage(); break;
+    default: drawInclinationPage(roll, pitch); break;
+  }
   u8g2.sendBuffer();
+}
+
+// ---------------------- WiFi ----------------------
+// No bloquea: la conexión se hace en segundo plano y la pantalla sigue
+// actualizándose. Si se pierde, se reintenta cada WIFI_RETRY_MS.
+static void wifiBegin() {
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.printf("[WiFi] Conectando a '%s'\n", WIFI_SSID);
+}
+
+static void wifiLoop(uint32_t now) {
+  static bool wasConnected = false;
+  static uint32_t lastTry = 0;
+  bool conn = WiFi.status() == WL_CONNECTED;
+  if (conn != wasConnected) {
+    wasConnected = conn;
+    if (conn) Serial.printf("[WiFi] Conectado. IP: %s\n", WiFi.localIP().toString().c_str());
+    else Serial.println("[WiFi] Desconectado");
+    lastTry = now;
+  }
+  if (!conn && now - lastTry >= WIFI_RETRY_MS) {
+    lastTry = now;
+    Serial.println("[WiFi] Reintentando...");
+    WiFi.disconnect();
+    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  }
 }
 
 #if SIMULATE
@@ -342,6 +431,9 @@ static void simHandleSerial() {
     while (*p == ' ') p++;
     if (strncmp(p, "auto", 4) == 0) {
       simAuto = true;
+    } else if (*p == 'n' || *p == 'N') {
+      nextPage();
+      continue;
     } else if (*p == 'r' || *p == 'R') {
       simRoll = (float)atof(p + 1);
       simAuto = false;
@@ -352,7 +444,7 @@ static void simHandleSerial() {
       char *end;
       float a = (float)strtod(p, &end);
       if (end == p) {
-        Serial.println(F("Ordenes: \"-2.5 1.3\", \"r -2.5\", \"p 1.3\", \"auto\""));
+        Serial.println(F("Ordenes: \"-2.5 1.3\", \"r -2.5\", \"p 1.3\", \"auto\", \"n\""));
         continue;
       }
       simRoll = a;
@@ -384,7 +476,7 @@ static bool firstSample = true;
 
 void setup() {
   Serial.begin(115200);
-#if CAL_BUTTON_PIN >= 0 && !SIMULATE
+#if CAL_BUTTON_PIN >= 0
   pinMode(CAL_BUTTON_PIN, INPUT_PULLUP);
 #endif
 
@@ -394,7 +486,7 @@ void setup() {
 
 #if SIMULATE
   showMessage("SIMULACION", "sin sensor");
-  Serial.println(F("Modo simulacion. Ordenes: \"-2.5 1.3\", \"r -2.5\", \"p 1.3\", \"auto\""));
+  Serial.println(F("Modo simulacion. Ordenes: \"-2.5 1.3\", \"r -2.5\", \"p 1.3\", \"auto\", \"n\""));
   delay(1000);
 #else
   loadCalib();
@@ -404,6 +496,9 @@ void setup() {
     delay(1000);
   }
 #endif
+
+  wifiBegin();
+  mqtt::begin();
 }
 
 void loop() {
@@ -417,7 +512,6 @@ void loop() {
   pitch = simPitch;
 #else
   static uint32_t lastSample = 0;
-  static uint32_t pressStart = 0;
 
   // ---- Lectura y filtrado a 50 Hz ----
   if (now - lastSample >= 20) {
@@ -439,24 +533,34 @@ void loop() {
   float pitchRaw = atan2f(fg[0], sqrtf(fg[1] * fg[1] + fg[2] * fg[2])) * 180.0f / (float)M_PI;
   roll = rollRaw - cal.rollOff;
   pitch = pitchRaw - cal.pitchOff;
+#endif
 
-  // ---- Botón de calibración (pulsación larga) ----
+  // ---- Botón: pulsación corta = página siguiente, larga = calibrar ----
 #if CAL_BUTTON_PIN >= 0
+  static uint32_t pressStart = 0;
   if (digitalRead(CAL_BUTTON_PIN) == LOW) {
     if (pressStart == 0) pressStart = now ? now : 1;
     if (pressStart != 0xFFFFFFFF && now - pressStart >= CAL_HOLD_MS) {
+#if !SIMULATE
       cal.rollOff = rollRaw;
       cal.pitchOff = pitchRaw;
       saveCalib();
       showMessage("Calibrado", "nivel = 0.0");
       delay(1200);
+#endif
       pressStart = 0xFFFFFFFF;  // no repetir hasta soltar
     }
   } else {
+    if (pressStart != 0 && pressStart != 0xFFFFFFFF && now - pressStart >= PAGE_PRESS_MIN_MS) {
+      nextPage();
+    }
     pressStart = 0;
   }
 #endif
-#endif
+
+  // ---- Red ----
+  wifiLoop(now);
+  mqtt::loop(/* tiltX = */ pitch, /* tiltY = */ roll);
 
   // ---- Pantalla a ~20 fps ----
   if (now - lastDraw >= 50) {
