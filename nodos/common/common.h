@@ -21,6 +21,15 @@
 #define MQTT_CLOUDLET_PORT 1883
 #endif
 
+// Broker público de Mosquitto (último recurso, tras o cloudlet).
+// Sen cifrar nin autenticar: calquera pode ler e publicar nos topics.
+#ifndef MQTT_PUBLIC_HOST
+#define MQTT_PUBLIC_HOST "test.mosquitto.org"
+#endif
+#ifndef MQTT_PUBLIC_PORT
+#define MQTT_PUBLIC_PORT 1883
+#endif
+
 // Intentos de conexión contra cada broker antes de pasar ao seguinte
 #define MQTT_RETRIES_PER_BROKER 3
 // Espera entre intentos fallidos (ms)

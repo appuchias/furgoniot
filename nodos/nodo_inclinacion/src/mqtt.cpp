@@ -28,10 +28,12 @@ struct Broker {
   uint16_t port;
 };
 
-// Orden de preferencia: primero edge, después cloudlet (fallback)
+// Orden de preferencia: primero edge, después cloudlet y por último el
+// broker público de Mosquitto
 const Broker BROKERS[] = {
   {"edge", MQTT_EDGE_HOST, MQTT_EDGE_PORT},
   {"cloudlet", MQTT_CLOUDLET_HOST, MQTT_CLOUDLET_PORT},
+  {"publico", MQTT_PUBLIC_HOST, MQTT_PUBLIC_PORT},
 };
 const size_t NUM_BROKERS = sizeof(BROKERS) / sizeof(BROKERS[0]);
 
@@ -57,15 +59,15 @@ char clientIdBuf[32];
 void onConnect(bool sessionPresent) {
   (void)sessionPresent;
   intentos = 0;
-  Serial.printf("[MQTT] Conectado a %s\n", BROKERS[brokerIdx].nome);
+  Serial.printf("[MQTT] Conectado a %s\r\n", BROKERS[brokerIdx].nome);
   for (const Subscripcion& s : SUBS) {
     client.subscribe(s.topic, 0);
-    Serial.printf("[MQTT] Subscrito a '%s'\n", s.topic);
+    Serial.printf("[MQTT] Subscrito a '%s'\r\n", s.topic);
   }
 }
 
 void onDisconnect(espMqttClientTypes::DisconnectReason reason) {
-  Serial.printf("[MQTT] Desconectado de %s (%s)\n", BROKERS[brokerIdx].nome,
+  Serial.printf("[MQTT] Desconectado de %s (%s)\r\n", BROKERS[brokerIdx].nome,
                 espMqttClientTypes::disconnectReasonToString(reason));
 }
 
@@ -79,7 +81,7 @@ void onMessage(const espMqttClientTypes::MessageProperties& props, const char* t
   size_t n = len < sizeof(buf) - 1 ? len : sizeof(buf) - 1;
   memcpy(buf, payload, n);
   buf[n] = '\0';
-  Serial.printf("[MQTT] Recibido en '%s': %s\n", topic, buf);
+  Serial.printf("[MQTT] Recibido en '%s': %s\r\n", topic, buf);
 
   for (const Subscripcion& s : SUBS) {
     if (strcmp(topic, s.topic) != 0) continue;
@@ -100,9 +102,9 @@ void publishFloat(const char* topic, float v) {
   char buf[16];
   snprintf(buf, sizeof(buf), "%.1f", v);
   if (client.publish(topic, 0, false, buf)) {
-    Serial.printf("[MQTT] Publicado en '%s': %s\n", topic, buf);
+    Serial.printf("[MQTT] Publicado en '%s': %s\r\n", topic, buf);
   } else {
-    Serial.printf("[MQTT] No se pudo publicar en '%s'\n", topic);
+    Serial.printf("[MQTT] No se pudo publicar en '%s'\r\n", topic);
   }
 }
 
@@ -112,14 +114,14 @@ void publishFloat(const char* topic, float v) {
 void tryConnect() {
   if (intentos >= MQTT_RETRIES_PER_BROKER) {
     size_t sig = (brokerIdx + 1) % NUM_BROKERS;
-    Serial.printf("[MQTT] Broker %s no disponible, probando con %s\n",
+    Serial.printf("[MQTT] Broker %s no disponible, probando con %s\r\n",
                   BROKERS[brokerIdx].nome, BROKERS[sig].nome);
     brokerIdx = sig;
     intentos = 0;
   }
   const Broker& b = BROKERS[brokerIdx];
   intentos = intentos + 1;
-  Serial.printf("[MQTT] Conectando con %s (%s:%u), intento %d/%d\n", b.nome, b.host, b.port,
+  Serial.printf("[MQTT] Conectando con %s (%s:%u), intento %d/%d\r\n", b.nome, b.host, b.port,
                 (int)intentos, MQTT_RETRIES_PER_BROKER);
   client.setServer(b.host, b.port);
   client.connect();
@@ -137,9 +139,11 @@ void mqtt::begin() {
   client.onMessage(onMessage);
   lastPublish = millis();
 
-  Serial.printf("[MQTT] Broker edge: %s:%d\n", MQTT_EDGE_HOST, MQTT_EDGE_PORT);
-  Serial.printf("[MQTT] Broker cloudlet (fallback): %s:%d\n", MQTT_CLOUDLET_HOST,
+  Serial.printf("[MQTT] Broker edge: %s:%d\r\n", MQTT_EDGE_HOST, MQTT_EDGE_PORT);
+  Serial.printf("[MQTT] Broker cloudlet (fallback): %s:%d\r\n", MQTT_CLOUDLET_HOST,
                 MQTT_CLOUDLET_PORT);
+  Serial.printf("[MQTT] Broker público (fallback): %s:%d\r\n", MQTT_PUBLIC_HOST,
+                MQTT_PUBLIC_PORT);
 }
 
 void mqtt::loop(float tiltX, float tiltY) {
