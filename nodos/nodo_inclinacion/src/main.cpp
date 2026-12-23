@@ -223,46 +223,91 @@ static void drawCircleRot(int8_t x, int8_t y, uint8_t r, float c, float s, int c
 
 #define N(a) (uint8_t)(sizeof(a) / sizeof(a[0]))
 
-// --- Coche visto de frente ---
-static const Pt FRONT_BODY[] = {{-13, -4}, {13, -4}, {13, 3}, {-13, 3}};
-static const Pt FRONT_ROOF[] = {{-11, 3}, {-8, 10}, {8, 10}, {11, 3}};
-static const Pt FRONT_GLASS[] = {{-8, 4}, {-6, 8}, {6, 8}, {8, 4}};
-static const Pt FRONT_WHEEL_L[] = {{-12, -4}, {-12, -8}, {-8, -8}, {-8, -4}};
-static const Pt FRONT_WHEEL_R[] = {{8, -4}, {8, -8}, {12, -8}, {12, -4}};
-static const Pt FRONT_GRILLE[] = {{-4, -1}, {4, -1}};
-static const Pt FRONT_MIRROR_L[] = {{-11, 5}, {-15, 6}};
-static const Pt FRONT_MIRROR_R[] = {{11, 5}, {15, 6}};
+// Rectángulo relleno (x0..x1, y0..y1 en coordenadas del dibujo), rotado
+static void fillRectRot(int8_t x0, int8_t y0, int8_t x1, int8_t y1, float c, float s, int cx,
+                        int cy) {
+  if (s == 0.0f && c == 1.0f) {  // sin giro: caja exacta
+    u8g2.drawBox(cx + x0, cy - y1, x1 - x0 + 1, y1 - y0 + 1);
+    return;
+  }
+  int ax, ay, bx, by, qx, qy, dx, dy;
+  toScreen(x0 - 0.5f, y0 - 0.5f, c, s, cx, cy, ax, ay);
+  toScreen(x1 + 0.5f, y0 - 0.5f, c, s, cx, cy, bx, by);
+  toScreen(x1 + 0.5f, y1 + 0.5f, c, s, cx, cy, qx, qy);
+  toScreen(x0 - 0.5f, y1 + 0.5f, c, s, cx, cy, dx, dy);
+  u8g2.drawTriangle(ax, ay, bx, by, qx, qy);
+  u8g2.drawTriangle(ax, ay, qx, qy, dx, dy);
+}
+
+// --- Autocaravana integral vista de frente ---
+static const Pt FRONT_BODY[] = {{-13, -4}, {-12, 8}, {-10, 9}, {10, 9}, {12, 8}, {13, -4}};
+static const Pt FRONT_SKYLIGHT[] = {{-4, 9}, {-3, 10}, {3, 10}, {4, 9}};      // claraboya
+static const Pt FRONT_GLASS[] = {{-11, 1}, {-10, 6}, {10, 6}, {11, 1}};       // parabrisas
+static const Pt FRONT_MIRROR_L[] = {{-12, 7}, {-15, 8}, {-15, 3}};            // retrovisores
+static const Pt FRONT_MIRROR_R[] = {{12, 7}, {15, 8}, {15, 3}};               //  "de orejas"
+static const Pt FRONT_STRIPE_L[] = {{-11, 7}, {-6, 8}};                       // franja techo
+static const Pt FRONT_STRIPE_R[] = {{6, 8}, {11, 7}};
+static const Pt FRONT_WIPER_L[] = {{-8, 2}, {-3, 4}};                         // limpiaparabrisas
+static const Pt FRONT_WIPER_R[] = {{1, 2}, {6, 4}};
+static const Pt FRONT_LIGHT_L[] = {{-12, -1}, {-8, -2}};                      // faros
+static const Pt FRONT_LIGHT_R[] = {{12, -1}, {8, -2}};
+static const Pt FRONT_GRILLE[] = {{-3, -2}, {3, -2}};
+static const Pt FRONT_BUMPER[] = {{-14, -5}, {14, -5}};                       // parachoques
 
 static void drawCarFront(float c, float s, int cx, int cy) {
   drawPoly(FRONT_BODY, N(FRONT_BODY), true, c, s, cx, cy);
-  drawPoly(FRONT_ROOF, N(FRONT_ROOF), false, c, s, cx, cy);
+  drawPoly(FRONT_SKYLIGHT, N(FRONT_SKYLIGHT), false, c, s, cx, cy);
   drawPoly(FRONT_GLASS, N(FRONT_GLASS), true, c, s, cx, cy);
-  drawPoly(FRONT_WHEEL_L, N(FRONT_WHEEL_L), false, c, s, cx, cy);
-  drawPoly(FRONT_WHEEL_R, N(FRONT_WHEEL_R), false, c, s, cx, cy);
-  drawPoly(FRONT_GRILLE, N(FRONT_GRILLE), false, c, s, cx, cy);
   drawPoly(FRONT_MIRROR_L, N(FRONT_MIRROR_L), false, c, s, cx, cy);
   drawPoly(FRONT_MIRROR_R, N(FRONT_MIRROR_R), false, c, s, cx, cy);
-  drawCircleRot(-9, 0, 2, c, s, cx, cy);  // faros
-  drawCircleRot(9, 0, 2, c, s, cx, cy);
+  drawPoly(FRONT_STRIPE_L, N(FRONT_STRIPE_L), false, c, s, cx, cy);
+  drawPoly(FRONT_STRIPE_R, N(FRONT_STRIPE_R), false, c, s, cx, cy);
+  drawPoly(FRONT_WIPER_L, N(FRONT_WIPER_L), false, c, s, cx, cy);
+  drawPoly(FRONT_WIPER_R, N(FRONT_WIPER_R), false, c, s, cx, cy);
+  drawPoly(FRONT_LIGHT_L, N(FRONT_LIGHT_L), false, c, s, cx, cy);
+  drawPoly(FRONT_LIGHT_R, N(FRONT_LIGHT_R), false, c, s, cx, cy);
+  drawPoly(FRONT_GRILLE, N(FRONT_GRILLE), false, c, s, cx, cy);
+  drawPoly(FRONT_BUMPER, N(FRONT_BUMPER), false, c, s, cx, cy);
+  fillRectRot(-12, -8, -9, -6, c, s, cx, cy);  // ruedas
+  fillRectRot(9, -8, 12, -6, c, s, cx, cy);
 }
 
-// --- Coche visto de lado (morro a la derecha) ---
-static const Pt SIDE_BODY[] = {{-15, -3}, {-15, 3}, {-10, 4}, {-7, 10}, {5, 10},
-                               {10, 4},   {15, 2},  {15, -3}};
-static const Pt SIDE_WIN_REAR[] = {{-6, 5}, {-4, 8}, {-1, 8}, {-1, 5}};
-static const Pt SIDE_WIN_FRONT[] = {{1, 5}, {1, 8}, {4, 8}, {7, 5}};
+// --- Autocaravana integral vista de lado (cabina a la derecha) ---
+static const Pt SIDE_BODY[] = {{-15, -3}, {-15, 8}, {-14, 9}, {10, 9}, {14, 2}, {14, -3}};
+static const Pt SIDE_SKYLIGHT[] = {{-6, 9}, {-5, 10}, {-1, 10}, {0, 9}};    // claraboya
+static const Pt SIDE_CAB_WIN[] = {{7, 3}, {7, 7}, {10, 7}, {12, 3}};        // ventanilla cabina
+static const Pt SIDE_MIRROR[] = {{11, 8}, {15, 8}, {15, 5}};                // retrovisor de oreja
+static const Pt SIDE_WIN[] = {{-13, 3}, {-13, 7}, {-7, 7}, {-7, 3}};        // ventana grande
+static const Pt SIDE_DOOR[] = {{-5, -3}, {-5, 7}, {-2, 7}, {-2, -3}};       // puerta
+static const Pt SIDE_WIN2[] = {{0, 4}, {0, 7}, {4, 7}, {4, 4}};             // ventana pequeña
+static const Pt SIDE_BUMPER[] = {{14, -3}, {16, -3}, {16, -1}, {14, -1}};   // parachoques
+static const Pt SIDE_STRIPE_REAR[] = {{-15, 0}, {-6, 1}};                   // franja que sube
+static const Pt SIDE_STRIPE_FRONT[] = {{-1, 1}, {4, 2}, {13, 2}};
+static const Pt SIDE_RACK[] = {{-16, -1}, {-16, 4}};                        // portabicicletas
+static const Pt SIDE_BIKE[] = {{-17, 1}, {-16, 4}, {-17, 4}};               //  y cuadro de la bici
 
 static void drawCarSide(float c, float s, int cx, int cy) {
   drawPoly(SIDE_BODY, N(SIDE_BODY), true, c, s, cx, cy);
-  drawPoly(SIDE_WIN_REAR, N(SIDE_WIN_REAR), true, c, s, cx, cy);
-  drawPoly(SIDE_WIN_FRONT, N(SIDE_WIN_FRONT), true, c, s, cx, cy);
-  drawCircleRot(-9, -4, 3, c, s, cx, cy);  // ruedas
-  drawCircleRot(9, -4, 3, c, s, cx, cy);
+  drawPoly(SIDE_SKYLIGHT, N(SIDE_SKYLIGHT), false, c, s, cx, cy);
+  drawPoly(SIDE_CAB_WIN, N(SIDE_CAB_WIN), true, c, s, cx, cy);
+  drawPoly(SIDE_MIRROR, N(SIDE_MIRROR), false, c, s, cx, cy);
+  drawPoly(SIDE_WIN, N(SIDE_WIN), true, c, s, cx, cy);
+  drawPoly(SIDE_DOOR, N(SIDE_DOOR), false, c, s, cx, cy);
+  drawPoly(SIDE_WIN2, N(SIDE_WIN2), true, c, s, cx, cy);
+  drawPoly(SIDE_BUMPER, N(SIDE_BUMPER), true, c, s, cx, cy);
+  drawPoly(SIDE_STRIPE_REAR, N(SIDE_STRIPE_REAR), false, c, s, cx, cy);
+  drawPoly(SIDE_STRIPE_FRONT, N(SIDE_STRIPE_FRONT), false, c, s, cx, cy);
+  drawPoly(SIDE_RACK, N(SIDE_RACK), false, c, s, cx, cy);
+  drawPoly(SIDE_BIKE, N(SIDE_BIKE), false, c, s, cx, cy);
+  drawCircleRot(-17, 1, 2, c, s, cx, cy);  // rueda de la bici
+  drawCircleRot(-9, -4, 3, c, s, cx, cy);  // rueda trasera
+  drawCircleRot(9, -4, 3, c, s, cx, cy);   // rueda delantera
 }
 
 // Líneas a ambos lados del coche, inclinadas con el ángulo
-static void drawTiltLines(float c, float s, int cx, int cy) {
-  const float rIn = 18, rOut = 31;
+// rIn: distancia del centro a la que empiezan las líneas (deja hueco al dibujo)
+static void drawTiltLines(float c, float s, int cx, int cy, float rIn) {
+  const float rOut = 31;
   int x0, y0, x1, y1;
   toScreen(-rOut, 0, c, s, cx, cy, x0, y0);
   toScreen(-rIn, 0, c, s, cx, cy, x1, y1);
@@ -304,7 +349,7 @@ static void drawView(float angle, float drawSign, int cx, bool front) {
   float rad = a * (float)M_PI / 180.0f;
   float c = cosf(rad), s = sinf(rad);
 
-  drawTiltLines(c, s, cx, cy);
+  drawTiltLines(c, s, cx, cy, front ? 18 : 21);  // el lateral lleva portabicis detrás
 #if ROTATE_CAR
   if (front) drawCarFront(c, s, cx, cy);
   else drawCarSide(c, s, cx, cy);
