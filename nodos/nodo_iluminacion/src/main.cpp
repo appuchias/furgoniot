@@ -4,7 +4,6 @@
 #include "mqtt.h"
 #include "config.h"
 #include "persiana.h"
-#include "sensors.h"
 
 //inicialización de contador de control de lecturas luz
 //e valores medidos e suavizados de lectura de sensor de luz
