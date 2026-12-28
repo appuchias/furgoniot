@@ -127,8 +127,8 @@ void reconnect() {
     if (tryConnect(*brokerActual)) {
       client.subscribe(MQTT_TOPIC_LED);
       Serial.printf("[MQTT] Subscrito a '%s' en %s\n", MQTT_TOPIC_LED, brokerActual->nome);
-      client.subscribe(MQTT_TOPIC_VENTILADOR);
-      Serial.printf("[MQTT] Subscrito a '%s' en %s\n", MQTT_TOPIC_VENTILADOR, brokerActual->nome);
+      client.subscribe(MQTT_TOPIC_PERSIANA);
+      Serial.printf("[MQTT] Subscrito a '%s' en %s\n", MQTT_TOPIC_PERSIANA, brokerActual->nome);
       return;
     }
     if (i + 1 < NUM_BROKERS) {
@@ -170,14 +170,14 @@ void mqtt::loop() {
     if (client.publish(MQTT_TOPIC_PUB_LUX, payload_lux.c_str())) {
       Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB_LUX, payload_lux.c_str());
     } else {
-      Serial.println("[MQTT] Non se puido publicar");
+      Serial.println("[MQTT] Non se puido publicar lux");
     }
 
     String payload_pos = String(pos, 1);
     if (client.publish(MQTT_TOPIC_PUB_POS, payload_pos.c_str())) {
       Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB_POS, payload_hum.c_str());
     } else {
-      Serial.println("[MQTT] Non se puido publicar");
+      Serial.println("[MQTT] Non se puido publicar posición");
     }
   }
 }
