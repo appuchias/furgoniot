@@ -4,6 +4,7 @@
 
 #include "config.h"
 #include "mqtt.h"
+#include "persiana.h"
 #include "sensors.h"
 
 namespace {
@@ -29,37 +30,23 @@ void setLed(bool encendido) {
   digitalWrite(LED_PIN, encendido ? HIGH : LOW);
 }
 
-void abrir () {
-  digitalWrite(PECHAR_RELE_PIN, RELE_OFF_LEVEL);
-  digitalWrite(ABRIR_RELE_PIN, RELE_ON_LEVEL);
-}
-
-void pechar () {
-  digitalWrite(ABRIR_RELE_PIN, RELE_OFF_LEVEL);
-  digitalWrite(PECHAR_RELE_PIN, RELE_ON_LEVEL);
-}
-
-void parar () {
-  digitalWrite(PECHAR_RELE_PIN, RELE_OFF_LEVEL);
-  digitalWrite(ABRIR_RELE_PIN, RELE_OFF_LEVEL);
-}
-
 // Chamado cada vez que chega un mensaxe a algún topic subscrito
 void onMessage(char* topic, byte* payload, unsigned int length) {
   String comando = payloadToString(payload, length);
 
   Serial.printf("[MQTT] Recibido en '%s': %s\n", topic, comando.c_str());
 
-    // Control dos reles da persiana
+  // Control da persiana: mqtt só traduce mensaxes a ordes; toda a lóxica
+  // de movemento, botóns e finais de carreira vive en persiana.cpp
   if (strcmp(topic, MQTT_TOPIC_PERSIANA) == 0) {
     if (comando == "abrir") {
-      abrir();
+      persiana::abrir();
       Serial.println("[MQTT] Abrir persiana");
     } else if (comando == "pechar") {
-      pechar();
+      persiana::pechar();
       Serial.println("[MQTT] Pechar persiana");
     } else if (comando == "parar") {
-      parar();
+      persiana::parar();
       Serial.println("[MQTT] Parar persiana");
     } else {
       Serial.println("[MQTT] Comando non recoñecido: usa 'abrir', 'pechar' ou 'parar'");
@@ -173,9 +160,8 @@ void mqtt::loop() {
       Serial.println("[MQTT] Non se puido publicar lux");
     }
 
-    String payload_pos = String(pos, 1);
-    if (client.publish(MQTT_TOPIC_PUB_POS, payload_pos.c_str())) {
-      Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB_POS, payload_hum.c_str());
+    if (client.publish(MQTT_TOPIC_PUB_POS, pos.c_str())) {
+      Serial.printf("[MQTT] Publicado en '%s': %s\n", MQTT_TOPIC_PUB_POS, pos.c_str());
     } else {
       Serial.println("[MQTT] Non se puido publicar posición");
     }

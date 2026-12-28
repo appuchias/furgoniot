@@ -25,6 +25,12 @@
 // #define PUBLISH_INTERVAL_MS 60000UL
 #define PUBLISH_INTERVAL_MS 60000UL
 
+//Periódo de lectura do sensor de iluminación
+#define LUX_INTERVAL 1000UL // 1 segundo
+
+//Periódo de lectura do sensor GPS
+#define POS_INTERVAL 10000UL // 10 segundos
+
 //Configuración pines
 #define ABRIR_RELE_PIN D9 // Pin que activa motor apertura persiana
 #define PECHAR_RELE_PIN D7 // Pin que activa motor peche persiana
@@ -36,5 +42,14 @@
 #define LUX_SCA_PIN SCA // Pin que recibe sinal datos do sensor de iluminación
 #define RELE_ON_LEVEL HIGH
 #define RELE_OFF_LEVEL (RELE_ON_LEVEL == HIGH ? LOW : HIGH)
+
+// Nivel activo das entradas dixitais (botóns e finais de carreira):
+//   LOW  = actívanse ao conectarse a GND (úsase a pull-up interna; o habitual)
+//   HIGH = actívanse ao conectarse a Vcc (precisan pull-down externa)
+#define ENTRADA_ACTIVO_LEVEL LOW
+
+// Pausa de protección (ms) antes de invertir o sentido do motor
+// (ao pasar de abrir a pechar ou viceversa). Pon 0 para desactivala.
+#define PAUSA_INVERSA_MS 300
 
 #endif // CONFIG_H

@@ -1,19 +1,22 @@
 #include <WiFi.h>
-#include <DHT.h>
 
 #include "secrets.h"
 #include "mqtt.h"
 #include "config.h"
+#include "persiana.h"
 #include "sensors.h"
 
-
-unsigned long lastReading = 0;
-float temperatura = 0.0;
-float humidade = 0.0;
-float temperatura_smooth = 0.0;
-float humidade_smooth = 0.0;
+//inicialización de contador de control de lecturas luz
+//e valores medidos e suavizados de lectura de sensor de luz
+unsigned long luxlastReading = 0;
+int lux = 0;
+float lux_smooth = 0.0;
 float alpha = 0.1;
-DHT dht(DHT_PIN, DHT_TYPE);
+
+//inicialización de contador de control de lecturas posición
+//e valores de posición GPS
+unsigned long poslastReading = 0;
+String pos = "";
 
 void connectWiFi() {
   if (WiFi.status() == WL_CONNECTED) return;
@@ -36,23 +39,30 @@ void connectWiFi() {
 }
 
 void setup() {
-  digitalWrite(RELE_PIN, RELE_OFF_LEVEL);
-  pinMode(RELE_PIN, OUTPUT);
+  // A persiana inicialízase antes que nada para que os relés do motor
+  // queden en repouso desde o primeiro momento.
+  persiana::begin();
+  digitalWrite(ABRIR_RELE_PIN, RELE_OFF_LEVEL);
+  pinMode(ABRIR_RELE_PIN, OUTPUT);
+  digitalWrite(PECHAR_RELE_PIN, RELE_OFF_LEVEL);
+  pinMode(PECHAR_RELE_PIN, OUTPUT);
   Serial.begin(115200);
 
   unsigned long t0 = millis();
   while (!Serial && millis() - t0 < 2000) delay(10);
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, LOW);
-  dht.begin();
   connectWiFi();
   mqtt::begin();
 
-  humidade_smooth = dht.readHumidity();
-  temperatura_smooth = dht.readTemperature();
+  lux_smooth = lux_smooth; //TODO ler sensor iluminación
+  pos = pos; //TODO ler GPS
 }
 
 void loop() {
+  // A persiana compróbase sempre en primeiro lugar, con ou sen WiFi:
+  // os botóns e os finais de carreira deben funcionar sempre.
+  persiana::loop();
   if (WiFi.status() != WL_CONNECTED) {
     connectWiFi();
     return;
@@ -60,26 +70,26 @@ void loop() {
 
   mqtt::loop();
 
-  // Ler o sensor cada 2 segundos (mínimo que pide o DHT11)
-  if (millis() - lastReading >= 2000) {
-    lastReading = millis();
-    humidade = dht.readHumidity();
-    temperatura = dht.readTemperature();
+  // Ler o sensor de iluminación cada vez que pase o tempo establecido
+  if (millis() - luxlastReading >= LUX_INTERVAL) {
+    luxlastReading = millis();
+    lux = lux;//TODO ler o sensor de iluminación
 
-    if (isnan(humidade) || isnan(temperatura)) {
-      Serial.println("Erro lendo o DHT11");
+    if (isnan(lux)) {
+      Serial.println("Erro lendo o sensor de iluminación");
       return;
     }
 
-    Serial.print("Temp: ");
-    Serial.print(temperatura);
-    Serial.print(" °C  Hum: ");
-    Serial.print(humidade);
-    Serial.println(" %");
+    Serial.print("lux: ");
+    Serial.print(lux);
 
-    temperatura_smooth = temperatura_smooth + (temperatura - temperatura_smooth) * alpha;
-    humidade_smooth = humidade_smooth + (humidade - humidade_smooth) * alpha;
+    lux_smooth = lux_smooth + (lux - lux_smooth) * alpha;
   }
 
-  //mqtt::loop();
+  if (millis() - poslastReading >= POS_INTERVAL) {
+    poslastReading = millis();
+    pos = pos; //TODO ler posición GPS
+    Serial.print("posición: ");
+    Serial.print(pos);
+  }
 }   

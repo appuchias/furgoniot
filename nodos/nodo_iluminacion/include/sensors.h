@@ -2,6 +2,6 @@
 #define SENSORS_H
 
 extern int lux;
-extern int lux_smooth;
-extern String coordenadas;
+extern float lux_smooth;
+extern String pos;
 #endif
